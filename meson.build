@@ -1039,6 +1039,7 @@ core_sources = files(
   'src/input/cursor_constraint.cpp',
   'src/input/cursor_button.cpp',
   'src/input/cursor_grab.cpp',
+  'src/input/tile_input.cpp',
   'src/input/cursor_image.cpp',
   'src/input/cursor_tablet.cpp',
   'src/input/cursor_touch.cpp',
@@ -1120,6 +1121,7 @@ core_sources = files(
   'src/server/event_pacer.cpp',
   'src/server/ipc.cpp',
   'src/server/ipc_commands.cpp',
+  'src/server/ipc_window_geometry.cpp',
   'src/server/output_preview.cpp',
   'src/server/keyboards.cpp',
 )

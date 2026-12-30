@@ -469,6 +469,10 @@ namespace umbriel {
   }
 
   double Cursor::surfaceScale(wlr_surface* surface) const {
+    const View* view = surface != nullptr ? View::fromSurface(wlr_surface_get_root_surface(surface)) : nullptr;
+    if (view != nullptr && !view->xwayland() && view->tileScale() != 1.0) {
+      return view->tileScale();
+    }
     const Xwayland* xwayland = m_server->xwayland();
     return xwayland != nullptr ? xwayland->surfaceScale(surface) : 1.0;
   }

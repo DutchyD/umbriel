@@ -3,6 +3,7 @@
 #include "server/event_pacer.h"
 #include "server/output_preview.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -35,14 +36,15 @@ namespace umbriel {
       EventLayers = 1 << 7,
       EventOutputs = 1 << 8,
       EventSessionLock = 1 << 9,
+      EventTileInput = 1 << 10,
     };
     // Number of bits above; sizes the last-broadcast cache.
-    static constexpr size_t kEventCount = 10;
+    static constexpr size_t kEventCount = 11;
     // Subscribable names in bit order: the subscribe handler matches against this table and `umbriel subscribe`
     // lists it, so a new family cannot be accepted by one and unknown to the other.
     static constexpr std::array<std::string_view, kEventCount> kEventNames = {
-        "theme",  "overview",   "keyboard_layout", "windows", "workspaces",
-        "submap", "screencast", "layers",          "outputs", "session_lock"
+        "theme",      "overview", "keyboard_layout", "windows",      "workspaces", "submap",
+        "screencast", "layers",   "outputs",         "session_lock", "tile_input"
     };
 
     Ipc(Server& server, const std::string& waylandSocketName);
@@ -58,6 +60,12 @@ namespace umbriel {
     void notifySessionLockChanged();
     void notifyKeyboardLayoutChanged();
     void notifySubmapChanged();
+    void notifyTileInput(const nlohmann::json& input) { broadcastEvent(EventTileInput, input); }
+    bool tileInputWanted() const {
+      return std::ranges::any_of(m_connections, [](const auto& connection) {
+        return (connection->subscribedEvents & EventTileInput) != 0;
+      });
+    }
     void notifyScreenCastChanged();
     // Paced: these families can change on every pointer motion or layer commit, and each event is a full snapshot.
     void notifyWindowsChanged() { m_windowsPacer.schedule(); }

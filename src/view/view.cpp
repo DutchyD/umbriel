@@ -1508,7 +1508,8 @@ namespace umbriel {
         .winX = winX,
         .winY = winY,
     };
-    const wlr_box box = calculatePopupConstraintBox(input);
+    const wlr_box area = calculatePopupConstraintBox(input);
+    const wlr_box box{toTileLength(area.x), toTileLength(area.y), toTileLength(area.width), toTileLength(area.height)};
     wlr_xdg_popup_unconstrain_from_box(popup, &box);
   }
 

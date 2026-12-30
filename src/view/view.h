@@ -80,6 +80,9 @@ namespace umbriel {
     // X pixels per layout unit in an X11 window: the scale of its output when X11 clients see outputs at their
     // physical resolution, else 1.
     double xwaylandScale() const { return m_xScale; }
+    double tileScale() const { return m_tileScale; }
+    // Where the X position of a popup of this window appears while the window is scaled into its tile.
+    std::optional<wlr_box> tilePopupPosition(int x, int y) const;
     wlr_surface* rootSurface() const;
     // Null when the client has not set one. X11 windows report their WM_CLASS class as the app id.
     const char* title() const;
@@ -521,6 +524,12 @@ namespace umbriel {
     bool centerFloating();
     // Place the floating window at an anchored position in its output's usable area. False when not floating.
     bool moveFloatingTo(const WindowPosition& position);
+    // Place the floating window so that it and its title bar fill `frame`, in layout coordinates and not clamped to the
+    // usable area. A client whose size hints keep it smaller is centered. Drawn smaller than the client is laid out if
+    // `naturalFrame`, of which only the size counts, is larger. Returns the resulting frame, or nullopt when not
+    // floating, attached, fullscreen or held by the pointer.
+    std::optional<wlr_box>
+    setFloatingFrame(const wlr_box& frame, bool animate = true, const wlr_box* naturalFrame = nullptr);
     // Shift the floating window by logical pixels, clamped to its output's usable area. False when not floating.
     bool moveFloatingBy(int deltaX, int deltaY);
     // Move the floating window to one edge of its output's usable area, inside the layout struts, gap and borders, and
@@ -613,6 +622,7 @@ namespace umbriel {
     CloseSnapshotId
     captureSnapshot(CloseSnapshotOverrides overrides, bool withShadow, Workspace* resolvedWorkspace = nullptr);
     friend class Activation;
+    friend class TileInput;
     friend class Cursor;
     friend class ScratchpadManager;
     friend class Output;
@@ -673,6 +683,10 @@ namespace umbriel {
     void syncXwaylandIcon();
     // An X11 length in layout units, rounded as the scene rounds the drawn surface.
     int xToLayoutLength(int length) const;
+    // Client units per layout unit of a window drawn smaller than it is laid out.
+    void applyTileScale(double scale);
+    int fromTileLength(int length) const;
+    int toTileLength(int length) const;
     void handleXwaylandRequestConfigure(const wlr_xwayland_surface_configure_event* event);
     void handleXwaylandRequestActivate();
     void handleXwaylandSetHints();
@@ -1207,6 +1221,10 @@ namespace umbriel {
       int height = 0;
     } m_xConfigured;
     double m_xScale = 1.0;
+    double m_tileScale = 1.0;
+    bool m_framedTile = false;
+    // Whether the last frame changed the scale of the window and not the size of its client.
+    bool m_tileZooming = false;
     // Keep the requested offset even when an output edge constrains the tool.
     FloatingPoint m_xUtilityOffset;
     // The size the compositor wants an X11 window at (0 = the client's own), the counterpart of xdg's scheduled size.

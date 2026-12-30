@@ -365,6 +365,13 @@ namespace umbriel {
 
   void Cursor::beginClientMove(View* view, wlr_seat_client* seatClient, uint32_t serial) {
     const std::optional<uint32_t> button = clientPointerGrabButton(view, seatClient, serial);
+    if (m_tileInput.manages(view)) {
+      if (button.value_or(0) != 0 && m_clientPointerPress && m_clientPointerPress->button == *button) {
+        m_tileInput.beginClientMove(view, *button, m_clientPointerPress->x, m_clientPointerPress->y);
+        wlr_seat_pointer_notify_clear_focus(m_server->seat()->wlr());
+      }
+      return;
+    }
     if (!button.has_value()
         || *button == 0
         || !m_clientPointerPress
@@ -389,7 +396,7 @@ namespace umbriel {
 
   void Cursor::beginClientResize(View* view, wlr_seat_client* seatClient, uint32_t serial, uint32_t edges) {
     const std::optional<uint32_t> button = clientPointerGrabButton(view, seatClient, serial);
-    if (!button.has_value() || *button == 0 || !beginResize(view, edges, *button)) {
+    if (!button.has_value() || *button == 0 || m_tileInput.manages(view) || !beginResize(view, edges, *button)) {
       return;
     }
     wlr_seat_pointer_notify_clear_focus(m_server->seat()->wlr());

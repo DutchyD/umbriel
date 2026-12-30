@@ -306,6 +306,7 @@ namespace umbriel {
     if (Overview* overview = m_server->overview(); overview != nullptr && overview->switching()) {
       overview->switcherModifiers(m_server->keyboardModifiers());
     }
+    m_server->cursor()->tileInput().modifiersChanged();
     if (m_server->screenshots().selecting()) {
       m_server->cursor()->updateRegionCursor();
     } else {
@@ -467,6 +468,13 @@ namespace umbriel {
           freshPress, m_virtual
       );
       handled = handled || confirmationConsumed;
+      if (!handled
+          && freshPress
+          && nsyms > 0
+          && syms[0] == XKB_KEY_Escape
+          && m_server->cursor()->tileInput().cancel()) {
+        handled = true;
+      }
       if (!handled && freshPress && seat->drag != nullptr && nsyms > 0 && syms[0] == XKB_KEY_Escape) {
         // Cancellation can restore keyboard focus synchronously (drag/data_drag_hover_focus).
         m_consumedKeycodes.insert(event->keycode);

@@ -39,6 +39,20 @@ namespace umbriel {
     static nlohmann::json effects(Server& server, IpcArgs args);
     static nlohmann::json windows(Server& server, IpcArgs args);
     static nlohmann::json focusedWindow(Server& server, IpcArgs args);
+    // Places floating windows by their outer frames; the reply holds the resulting frame of each, or null.
+    static nlohmann::json windowSetGeometry(Server& server, IpcArgs args);
+    // Lets the window that the pointer drags follow it as a card of the given size.
+    static nlohmann::json tileLift(Server& server, IpcArgs args);
+    // The windows whose title bar drags go to the subscriber of tile_input.
+    static nlohmann::json tileWindows(Server& server, IpcArgs args);
+    // The areas between those windows whose presses go to it as well.
+    static nlohmann::json tileZones(Server& server, IpcArgs args);
+    // Raises windows without focusing them, the last on top.
+    static nlohmann::json windowRaise(Server& server, IpcArgs args);
+    // Where the pointer is in the layout of all outputs.
+    static nlohmann::json pointerPosition(Server& server, IpcArgs args);
+    // The window that the pointer moves or resizes, or null.
+    static nlohmann::json windowGrab(Server& server, IpcArgs args);
     static nlohmann::json workspaces(Server& server, IpcArgs args);
     static nlohmann::json workspaceActivate(Server& server, IpcArgs args);
     static nlohmann::json xwaylandSettings(Server& server, IpcArgs args);

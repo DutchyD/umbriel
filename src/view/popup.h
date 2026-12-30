@@ -44,6 +44,10 @@ namespace umbriel {
 
     void handleCommit();
     void syncBackdrop();
+    // Client units per layout unit of the window the popup belongs to.
+    double tileScale() const;
+    void syncTileScale();
+    bool m_scaled = false;
     void handleReposition();
     void handleConfigure();
     void unconstrain();

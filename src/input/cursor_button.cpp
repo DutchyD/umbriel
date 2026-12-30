@@ -85,6 +85,9 @@ namespace umbriel {
     if (!pressed && button == BTN_LEFT && m_ssdButtonPress.view != nullptr) {
       releaseSsdButton();
     }
+    if (!pressed && m_tileInput.release(button)) {
+      return;
+    }
     if (!pressed && std::erase(m_swallowedButtons, button) > 0) {
       return;
     }
@@ -151,6 +154,14 @@ namespace umbriel {
       return;
     }
 
+    if (isPassthrough()
+        && m_server->focus().exclusiveKeyboardLayer() == nullptr
+        && m_tileInput.press(timeMsec, button, view, layer)) {
+      if (!m_tileInput.grabbing()) {
+        m_swallowedButtons.push_back(button);
+      }
+      return;
+    }
     if (pressSsdFrame(timeMsec, button, drag, &view)) {
       return;
     }
@@ -262,7 +273,9 @@ namespace umbriel {
       } else if (press.part == SsdFramePart::Maximize && press.view->ssdFrame()->maximizeEnabled()) {
         const bool maximized =
             press.view->maximizedToEdges() || press.view->scheduledMaximized() || press.view->floatingMaximized();
-        press.view->setMaximizedLikeClientRequest(!maximized);
+        if (maximized || !m_tileInput.maximize(press.view)) {
+          press.view->setMaximizedLikeClientRequest(!maximized);
+        }
       } else if (press.part == SsdFramePart::Minimize) {
         press.view->requestMinimize();
       }

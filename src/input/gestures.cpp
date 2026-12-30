@@ -787,6 +787,9 @@ namespace umbriel {
     if (m_server->sessionLocked() || m_server->screenshots().selecting()) {
       return;
     }
+    if (m_server->cursor()->tileInput().pinchBegin(event->fingers)) {
+      return;
+    }
     wlr_pointer_gestures_v1_send_pinch_begin(
         m_server->pointerGestures(), m_server->seat()->wlr(), event->time_msec, event->fingers
     );
@@ -798,6 +801,9 @@ namespace umbriel {
     if (m_server->sessionLocked() || m_server->screenshots().selecting()) {
       return;
     }
+    if (m_server->cursor()->tileInput().pinchUpdate(event->scale)) {
+      return;
+    }
     wlr_pointer_gestures_v1_send_pinch_update(
         m_server->pointerGestures(), m_server->seat()->wlr(), event->time_msec, event->dx, event->dy, event->scale,
         event->rotation
@@ -807,6 +813,9 @@ namespace umbriel {
   void Gestures::handlePinchEnd(void* data) {
     auto* event = static_cast<wlr_pointer_pinch_end_event*>(data);
     m_server->notifyIdleActivity();
+    if (m_server->cursor()->tileInput().pinchEnd(event->cancelled)) {
+      return;
+    }
     if (m_server->sessionLocked() || m_server->screenshots().selecting()) {
       return;
     }

@@ -1555,6 +1555,7 @@ namespace umbriel {
             sizeOriginsX, sizeOriginsY
         )) {
       applyPresentedSize();
+      m_server->cursor()->tileInput().followPointer(*this);
       if (Overview* overview = m_server->overview(); overview != nullptr && overview->active()) {
         overview->onViewPresentationChanged(this);
       }
@@ -1960,6 +1961,7 @@ namespace umbriel {
     syncCaptureClip();
     trackPresentedSize(content.width, content.height);
     if (!fullscreen && !m_tiled) {
+      m_presentation.updateBacking({}, content);
       syncFloatingSurfaceClip();
       applyCornerRadius();
       updateBorderGeometry();
@@ -2003,8 +2005,10 @@ namespace umbriel {
     const bool layoutWaiting = m_layoutMotion && m_workspace != nullptr && m_workspace->layoutMotionWaiting();
     const bool layoutResizing =
         m_layoutMotion && m_workspace != nullptr && (layoutWaiting || m_workspace->layoutSizeAnimating());
-    const bool stretch =
-        !committedSize && (m_presentation.animating() || layoutResizing || openingInsetActive() || sizeGrabActive());
+    const bool framedTile = m_framedTile && !m_tiled && !currentFullscreen();
+    const bool stretch = !committedSize
+        && (!framedTile || m_tileZooming)
+        && (m_presentation.animating() || layoutResizing || openingInsetActive() || sizeGrabActive());
     const wlr_box& geometry = geometryBox();
     const uint32_t endEdges = edgeDragEndEdges(target);
     // Stay inside the tile while geometry lags configure (Electron often stays wide).
@@ -2047,6 +2051,8 @@ namespace umbriel {
       // The scene clip crops 1:1. Position and scale the buffers before deriving their node-relative corner boxes.
       applyPresentedCrop(content, surfaceClip);
     }
+    const bool uncovered = framedTile && !stretch && (m_presentation.animating() || m_floating.pendingSize());
+    m_presentation.updateBacking(uncovered ? content : wlr_box{}, geometry);
     applyCornerRadius();
     updateBorderGeometry(content.width, content.height);
     updateShadow();

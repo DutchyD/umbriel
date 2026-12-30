@@ -205,11 +205,45 @@ namespace umbriel {
 
   void XwaylandUnmanaged::handleSetGeometry() { syncPosition(); }
 
+  const View* XwaylandUnmanaged::findOwner() const {
+    const auto viewOf = [this](const wlr_xwayland_surface* xsurface) -> const View* {
+      for (const auto& view : m_server.views()) {
+        if (view != nullptr && view->mapped() && view->xwaylandSurface() == xsurface) {
+          return view.get();
+        }
+      }
+      return nullptr;
+    };
+    const auto* parent = m_xsurface->parent;
+    for (unsigned depth = 0; parent != nullptr && depth < 64; ++depth, parent = parent->parent) {
+      if (const View* view = viewOf(parent); view != nullptr) {
+        return view;
+      }
+    }
+    // Clients may omit the parent. The activated window of the same process is the one that opens menus.
+    for (const auto& view : m_server.views()) {
+      if (view != nullptr
+          && view->mapped()
+          && view->activated()
+          && view->xwayland()
+          && m_xsurface->pid > 0
+          && view->xwaylandSurface()->pid == m_xsurface->pid) {
+        return view.get();
+      }
+    }
+    return nullptr;
+  }
+
   void XwaylandUnmanaged::syncPosition() {
     const XwaylandRegion region = m_server.xwayland()->outputs().regionAtX(m_xsurface->x, m_xsurface->y);
-    wlr_scene_node_set_position(&m_tree->node, region.toLayoutX(m_xsurface->x), region.toLayoutY(m_xsurface->y));
-    if (region.scale != m_scale) {
-      m_scale = region.scale;
+    const View* owner = findOwner();
+    const auto tilePosition = owner != nullptr ? owner->tilePopupPosition(m_xsurface->x, m_xsurface->y) : std::nullopt;
+    const int x = tilePosition ? tilePosition->x : region.toLayoutX(m_xsurface->x);
+    const int y = tilePosition ? tilePosition->y : region.toLayoutY(m_xsurface->y);
+    wlr_scene_node_set_position(&m_tree->node, x, y);
+    const double scale = tilePosition ? owner->xwaylandScale() : region.scale;
+    if (scale != m_scale) {
+      m_scale = scale;
       wlr_scene_subsurface_tree_set_scale(&m_tree->node, m_scale);
     }
     updateShape();

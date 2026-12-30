@@ -189,6 +189,34 @@ namespace umbriel {
     wlr_scene_rect_set_corner_radius(m_backdrop, 0);
     wlr_scene_node_lower_to_bottom(&m_backdrop->node);
     wlr_scene_node_set_enabled(&m_backdrop->node, false);
+    static constexpr std::array<float, 4> kBackingColor{0.05F, 0.04F, 0.035F, 0.94F};
+    for (wlr_scene_rect*& backing : m_backing) {
+      backing = wlr_scene_rect_create(parent, 0, 0, kBackingColor.data());
+      wlr_scene_node_lower_to_bottom(&backing->node);
+      wlr_scene_node_set_enabled(&backing->node, false);
+    }
+  }
+
+  void ViewPresentation::updateBacking(const wlr_box& box, const wlr_box& drawn) {
+    const int coveredWidth = std::min(box.width, drawn.width);
+    const int coveredHeight = std::min(box.height, drawn.height);
+    const std::array parts{
+        wlr_box{coveredWidth, 0, box.width - coveredWidth, box.height},
+        wlr_box{0, coveredHeight, coveredWidth, box.height - coveredHeight},
+    };
+    for (size_t index = 0; index < parts.size(); ++index) {
+      wlr_scene_rect* backing = m_backing[index];
+      if (backing == nullptr) {
+        continue;
+      }
+      const wlr_box& part = parts[index];
+      const bool visible = part.width > 0 && part.height > 0;
+      wlr_scene_node_set_enabled(&backing->node, visible);
+      if (visible) {
+        wlr_scene_node_set_position(&backing->node, part.x, part.y);
+        wlr_scene_rect_set_size(backing, part.width, part.height);
+      }
+    }
   }
 
   void ViewPresentation::setBackdropEnabled(bool enabled) {

@@ -137,7 +137,7 @@ namespace umbriel {
   using cursor_detail::overviewPassthroughLayer;
   using cursor_detail::tabBarHitAt;
 
-  Cursor::Cursor(Server& server) : m_server(&server) {
+  Cursor::Cursor(Server& server) : m_server(&server), m_tileInput(server) {
     m_cursor = wlr_cursor_create();
     wlr_cursor_attach_output_layout(m_cursor, m_server->outputLayout());
     const Config::Input::Cursor& configured = config().input.cursor;
@@ -1310,6 +1310,13 @@ namespace umbriel {
 
     const uint32_t modifiers = m_server->keyboardModifiers();
     const uint32_t effective = modifiers & ~(WLR_MODIFIER_CAPS | WLR_MODIFIER_MOD2);
+    if (!m_server->sessionLocked()
+        && m_tileInput.scroll(
+            event->delta_discrete != 0 ? event->delta_discrete / 120.0 : event->delta / 15.0,
+            event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL, event->source == WL_POINTER_AXIS_SOURCE_FINGER
+        )) {
+      return;
+    }
 
     // Determine this event's signed wheel direction from delta and orientation.
     const bool isVertical = event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL;
@@ -1513,6 +1520,14 @@ namespace umbriel {
   void Cursor::processMotion(uint32_t timeMsec, double oldX, double oldY, bool allowFocusChange, bool allowHotCorner) {
     if (m_server->screenshots().selecting()) {
       setCompositorCursor(m_server->screenshots().motion());
+      return;
+    }
+    if (m_tileInput.grabbing()) {
+      if (m_server->sessionLocked()) {
+        m_tileInput.cancel();
+      }
+      m_tileInput.motion();
+      forwardEffectPointer();
       return;
     }
     if (allowHotCorner) {
@@ -2101,6 +2116,23 @@ namespace umbriel {
       return;
     }
 
+    if (isPassthrough()) {
+      double sx = 0;
+      double sy = 0;
+      wlr_surface* surface = nullptr;
+      LayerSurface* layer = nullptr;
+      View* hovered = nullptr;
+      if (m_tileInput.wantsHover()) {
+        hovered = m_server->focus().viewAt(m_cursor->x, m_cursor->y, &surface, &sx, &sy, &layer);
+        if (const auto hit = m_server->focus().ssdFrameAt(m_cursor->x, m_cursor->y)) {
+          hovered = hit->view;
+        }
+      }
+      if (const char* name = m_tileInput.cursorName(hovered, layer)) {
+        setCompositorCursor(name);
+        return;
+      }
+    }
     uint32_t resizeEdges = 0;
     if (const auto* grab = std::get_if<FloatingResizeGrab>(&m_grab)) {
       resizeEdges = grab->edges;

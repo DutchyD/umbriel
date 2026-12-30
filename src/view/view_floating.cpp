@@ -302,6 +302,78 @@ namespace umbriel {
     return true;
   }
 
+  std::optional<wlr_box> View::setFloatingFrame(const wlr_box& frame, bool animate, const wlr_box* naturalFrame) {
+    if (!m_mapped || m_tiled || attached() || scheduledFullscreen() || currentFullscreen() || sizeGrabActive()) {
+      return std::nullopt;
+    }
+    if (const Cursor* cursor = m_server->cursor(); cursor != nullptr && cursor->isDraggingView(this)) {
+      return std::nullopt;
+    }
+    clearRegionState();
+    dropMaximizedForResize();
+    const int bar = titleBarHeight();
+    constexpr int kReadableWidth = 480;
+    constexpr int kReadableHeight = 320;
+    SizeHints client = m_toplevel != nullptr ? xdgSizeHints(m_toplevel) : x11SizeHints(m_xsurface->size_hints);
+    if (m_toplevel == nullptr) {
+      const XwaylandFrameExtents extents = xwaylandFrameExtents();
+      client.minWidth = std::max(0, client.minWidth - extents.left - extents.right);
+      client.minHeight = std::max(0, client.minHeight - extents.top - extents.bottom);
+    }
+    const double pixelsPerUnit = m_toplevel != nullptr ? 1.0 : xwaylandRegion().scale;
+    const wlr_box& natural = naturalFrame != nullptr ? *naturalFrame : frame;
+    const double naturalWidth = std::max(1, natural.width);
+    const double naturalHeight = std::max(1, natural.height - bar);
+    const double readableScale = std::max({
+        1.0,
+        std::max<double>(client.minWidth / pixelsPerUnit, kReadableWidth) / naturalWidth,
+        std::max<double>(client.minHeight / pixelsPerUnit, kReadableHeight) / naturalHeight,
+    });
+    const std::array formerClient = m_toplevel != nullptr
+        ? std::array{m_toplevel->scheduled.width, m_toplevel->scheduled.height}
+        : std::array{0, 0};
+    const double formerScale = m_tileScale;
+    applyTileScale(
+        std::max({
+            readableScale,
+            naturalWidth * readableScale / std::max(1, frame.width),
+            naturalHeight * readableScale / std::max(1, frame.height - bar),
+        })
+    );
+    const SizeHints hints = sizeHints();
+    int width = clampWidth(fromTileLength(static_cast<int>(std::lround(naturalWidth * readableScale))), hints);
+    int height = clampHeight(fromTileLength(static_cast<int>(std::lround(naturalHeight * readableScale))), hints);
+    // Rounding at another scale is no reason to let the client draw everything again.
+    const bool sameClient = m_toplevel != nullptr
+        && !m_floating.pendingSize()
+        && std::abs(formerClient[0] - toTileLength(width)) <= std::ceil(m_tileScale)
+        && std::abs(formerClient[1] - toTileLength(height)) <= std::ceil(m_tileScale);
+    m_tileZooming = sameClient && (m_tileZooming || m_tileScale != formerScale || !m_presentation.animating());
+    if (sameClient) {
+      width = fromTileLength(formerClient[0]);
+      height = fromTileLength(formerClient[1]);
+    }
+    m_framedTile = true;
+    const FloatingPoint origin{
+        .x = frame.x + (std::max(0, frame.width - width) / 2),
+        .y = frame.y + bar + (std::max(0, frame.height - bar - height) / 2),
+    };
+    if (!sameClient && floatingSize() != std::array{width, height}) {
+      requestFloatingSize(width, height);
+      m_server->armBackgroundFrameTimer();
+    }
+    if (animate) {
+      beginResizeAnimation(width, height);
+      animateTo(origin.x, origin.y);
+    } else {
+      m_presentation.setRegion(width, height);
+      setPosition(origin.x, origin.y);
+      presentBox(wlr_box{origin.x, origin.y, width, height});
+    }
+    m_floating.rememberPositionFraction(origin, floatingUsableArea());
+    return wlr_box{.x = origin.x, .y = origin.y - bar, .width = width, .height = height + bar};
+  }
+
   bool View::moveFloatingToEdge(wlr_edges edge) {
     if (!m_mapped || m_tiled || scheduledFullscreen() || currentFullscreen()) {
       return false;

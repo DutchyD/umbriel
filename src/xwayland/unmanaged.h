@@ -10,6 +10,7 @@ struct wlr_xwayland_surface_configure_event;
 namespace umbriel {
 
   class Server;
+  class View;
 
   // An X11 context menu, notification, tooltip, combo dropdown, or drag icon, override-redirect or typed as one. The X
   // client positions it in layout coordinates and the compositor only shows it there, above every window. Its scene
@@ -49,6 +50,8 @@ namespace umbriel {
     void handleRequestConfigure(const wlr_xwayland_surface_configure_event* event);
     void syncOpacity();
     void updateShape();
+    // The window that this popup belongs to, or null if it is unknown.
+    const View* findOwner() const;
     // Hand the keyboard back to the activated view when this window holds it.
     void releaseKeyboard();
 

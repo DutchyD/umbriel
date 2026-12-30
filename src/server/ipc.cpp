@@ -790,6 +790,9 @@ namespace umbriel {
       if ((requested & Ipc::EventSessionLock) != 0) {
         append(sessionLockEvent(*m_server));
       }
+      if ((requested & Ipc::EventTileInput) != 0) {
+        append({{"event", "tile_input"}, {"kind", "ready"}});
+      }
       return response;
     }
 #ifdef UMBRIEL_HARNESS

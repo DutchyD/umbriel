@@ -6,6 +6,7 @@ extern "C" {
 #include <wlr/util/box.h>
 }
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -87,6 +88,8 @@ namespace umbriel {
     void reloadBackdropColor();
     // Fade the backdrop with its window, so a fading fullscreen window reveals what is behind it.
     void setBackdropAlpha(float alpha);
+    // Fills what a client that has not drawn its new size yet leaves of `box`. An empty box hides the backing.
+    void updateBacking(const wlr_box& box, const wlr_box& drawn);
     // Offsets placing a client buffer that does not match its box: centered in a fullscreen output, negative for an
     // oversized buffer, which crops it equally on both sides; centered in a tile when smaller than it.
     int offsetX() const { return m_offsetX; }
@@ -124,6 +127,8 @@ namespace umbriel {
     std::optional<PixelAlignment> m_alignmentH;
     bool m_alignmentHeld = false;
     wlr_scene_rect* m_backdrop = nullptr;
+    // Beside and below the drawn content.
+    std::array<wlr_scene_rect*, 2> m_backing{};
     float m_backdropAlpha = 1.0F;
     int m_offsetX = 0;
     int m_offsetY = 0;

@@ -172,6 +172,7 @@ namespace umbriel {
       return;
     }
     m_floatingMaximizedBox = box;
+    applyTileScale(1.0);
     requestFloatingSize(box.width, box.height);
     if (animate) {
       beginResizeAnimation(box.width, box.height);

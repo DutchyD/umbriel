@@ -183,6 +183,9 @@ namespace umbriel {
     const bool windowedExit = !fullscreen && (m_windowedFullscreen || m_windowedFullscreenExitSerial);
     m_windowedFullscreen = false;
     m_windowedFullscreenExitSerial.reset();
+    if (fullscreen) {
+      applyTileScale(1.0);
+    }
     if (m_toplevel != nullptr) {
       const uint32_t serial = wlr_xdg_toplevel_set_fullscreen(m_toplevel, fullscreen);
       if (windowedExit) {
@@ -247,7 +250,13 @@ namespace umbriel {
 
   wlr_box View::geometryBox() const {
     if (m_toplevel != nullptr) {
-      return m_toplevel->base->geometry;
+      const wlr_box& geometry = m_toplevel->base->geometry;
+      return {
+          .x = fromTileLength(geometry.x),
+          .y = fromTileLength(geometry.y),
+          .width = fromTileLength(geometry.width),
+          .height = fromTileLength(geometry.height),
+      };
     }
     const wlr_surface* surface = m_xsurface->surface;
     if (surface == nullptr) {
@@ -265,7 +274,12 @@ namespace umbriel {
 
   SizeHints View::sizeHints() const {
     if (m_toplevel != nullptr) {
-      return xdgSizeHints(m_toplevel);
+      SizeHints hints = xdgSizeHints(m_toplevel);
+      hints.minWidth = std::max(1, fromTileLength(hints.minWidth));
+      hints.minHeight = std::max(1, fromTileLength(hints.minHeight));
+      hints.maxWidth = fromTileLength(hints.maxWidth);
+      hints.maxHeight = fromTileLength(hints.maxHeight);
+      return hints;
     }
     SizeHints hints = x11SizeHints(m_xsurface->size_hints);
     const XwaylandFrameExtents extents = xwaylandFrameExtents();
@@ -283,14 +297,16 @@ namespace umbriel {
 
   View::ClientSize View::scheduledSize() const {
     if (m_toplevel != nullptr) {
-      return {.width = m_toplevel->scheduled.width, .height = m_toplevel->scheduled.height};
+      return {
+          .width = fromTileLength(m_toplevel->scheduled.width), .height = fromTileLength(m_toplevel->scheduled.height)
+      };
     }
     return m_xScheduled;
   }
 
   View::ClientSize View::currentSize() const {
     if (m_toplevel != nullptr) {
-      return {.width = m_toplevel->current.width, .height = m_toplevel->current.height};
+      return {.width = fromTileLength(m_toplevel->current.width), .height = fromTileLength(m_toplevel->current.height)};
     }
     const wlr_box geometry = geometryBox();
     return {.width = geometry.width, .height = geometry.height};
@@ -323,7 +339,7 @@ namespace umbriel {
 
   uint32_t View::configureSize(int width, int height) {
     if (m_toplevel != nullptr) {
-      return wlr_xdg_toplevel_set_size(m_toplevel, width, height);
+      return wlr_xdg_toplevel_set_size(m_toplevel, toTileLength(width), toTileLength(height));
     }
     sendXwaylandConfigure(width, height);
     return 0;
@@ -331,8 +347,8 @@ namespace umbriel {
 
   void View::adoptScheduledSize(int width, int height) {
     if (m_toplevel != nullptr) {
-      m_toplevel->scheduled.width = width;
-      m_toplevel->scheduled.height = height;
+      m_toplevel->scheduled.width = toTileLength(width);
+      m_toplevel->scheduled.height = toTileLength(height);
       return;
     }
     // The X window already has this size, so there is nothing to send.
@@ -460,7 +476,11 @@ namespace umbriel {
     }
     m_xwaylandResizeConfigurePending = false;
     const XwaylandRegion region = xwaylandRegion();
-    applyXwaylandScale(region.scale);
+    const double tileScale = attachedUtility() ? m_attachedTo->m_tileScale : m_tileScale;
+    applyXwaylandScale(region.scale * tileScale);
+    const auto scaledLength = [tileScale](int length) {
+      return tileScale == 1.0 ? length : static_cast<int>(std::lround(length * tileScale));
+    };
     const XwaylandFrameExtents extents = xwaylandFrameExtents();
     // The frame's position is its place in layout coordinates: a workspace slide moves the workspace tree around it
     // and does not change it. Its own animated motion is not published frame by frame either, because X clients, games
@@ -477,7 +497,8 @@ namespace umbriel {
       }
     }
     const XwaylandBox inflated = inflateConfigureForExtents(
-        baseX, baseY, region.toXWidth(m_xScheduled.width), region.toXHeight(m_xScheduled.height), extents
+        baseX, baseY, scaledLength(region.toXWidth(m_xScheduled.width)),
+        scaledLength(region.toXHeight(m_xScheduled.height)), extents
     );
     // X11 geometry is 16-bit: coordinates are signed, sizes unsigned and nonzero.
     constexpr int kMinCoordinate = std::numeric_limits<int16_t>::min();
@@ -645,6 +666,42 @@ namespace umbriel {
   void View::onXwaylandSetIcon(wl_listener* listener, void* /*data*/) {
     View* self = wl_container_of(listener, self, m_xSetIcon); // NOLINT(modernize-use-auto)
     self->syncXwaylandIcon();
+  }
+
+  void View::applyTileScale(double scale) {
+    if (scale == m_tileScale) {
+      return;
+    }
+    m_tileScale = scale;
+    if (m_toplevel == nullptr) {
+      applyXwaylandScale(xwaylandRegion().scale * m_tileScale);
+      return;
+    }
+    wlr_scene_subsurface_tree_set_scale(&m_contentTree->node, scale);
+    if (m_captureScene != nullptr) {
+      wlr_scene_subsurface_tree_set_scale(&m_captureScene->tree.node, scale);
+    }
+  }
+
+  int View::fromTileLength(int length) const {
+    return m_tileScale == 1.0 ? length : static_cast<int>(std::lround(length / m_tileScale));
+  }
+
+  int View::toTileLength(int length) const {
+    return m_tileScale == 1.0 ? length : static_cast<int>(std::lround(length * m_tileScale));
+  }
+
+  std::optional<wlr_box> View::tilePopupPosition(int x, int y) const {
+    if (m_xsurface == nullptr || m_tileScale == 1.0 || m_xConfigured.x == INT_MIN) {
+      return std::nullopt;
+    }
+    const XwaylandFrameExtents extents = xwaylandFrameExtents();
+    return wlr_box{
+        .x = layoutX() + xToLayoutLength(x - m_xConfigured.x - extents.left),
+        .y = layoutY() + xToLayoutLength(y - m_xConfigured.y - extents.top),
+        .width = 0,
+        .height = 0,
+    };
   }
 
   int View::xToLayoutLength(int length) const {

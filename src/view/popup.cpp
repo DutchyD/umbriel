@@ -10,6 +10,7 @@
 #include "wlr.h"
 
 #include <cassert>
+#include <cmath>
 
 namespace umbriel {
 
@@ -120,7 +121,10 @@ namespace umbriel {
       m_blur.hide();
       return;
     }
-    const wlr_box& geometry = m_popup->base->geometry;
+    const double scale = tileScale();
+    const auto scaled = [scale](int length) { return static_cast<int>(std::lround(length / scale)); };
+    const wlr_box& drawn = m_popup->base->geometry;
+    const wlr_box geometry{scaled(drawn.x), scaled(drawn.y), scaled(drawn.width), scaled(drawn.height)};
     SurfaceBlurOptions blurOptions;
     if (LayerSurface* layer = LayerSurface::fromSurface(m_popup->parent)) {
       blurOptions = layer->popupBlurOptions();
@@ -142,7 +146,27 @@ namespace umbriel {
     }
   }
 
+  double Popup::tileScale() const {
+    const View* view = View::fromSurface(m_popup->parent);
+    return view != nullptr ? view->tileScale() : 1.0;
+  }
+
+  void Popup::syncTileScale() {
+    const double scale = tileScale();
+    auto* tree = static_cast<wlr_scene_tree*>(m_popup->base->data);
+    if (tree == nullptr || (scale == 1.0 && !m_scaled)) {
+      return;
+    }
+    m_scaled = scale != 1.0;
+    wlr_scene_subsurface_tree_set_scale(&tree->node, scale);
+    const wlr_box& placed = m_popup->current.geometry;
+    wlr_scene_node_set_position(
+        &tree->node, static_cast<int>(std::lround(placed.x / scale)), static_cast<int>(std::lround(placed.y / scale))
+    );
+  }
+
   void Popup::handleCommit() {
+    syncTileScale();
     updateBlur();
     syncBackdrop();
     if (!m_popup->base->initial_commit) {

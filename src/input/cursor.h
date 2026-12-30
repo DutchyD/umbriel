@@ -1,5 +1,6 @@
 #pragma once
 #include "input/hot_edge.h"
+#include "input/tile_input.h"
 #include "scene/ssd_frame_geometry.h"
 #include "view/window_region.h"
 #include "workspace/drop_target.h"
@@ -46,6 +47,7 @@ namespace umbriel {
   inline constexpr double kDragThreshold = 20.0;
 
   class Cursor {
+    friend class TileInput;
     struct PassthroughGrab {};
     // What the drop does with the dragged window. A press of the free mouse
     // button retargets it (input.window_drag_toggle). The window's own state is
@@ -267,6 +269,7 @@ namespace umbriel {
     void warpPointerForClient(wlr_surface* surface, wlr_seat_client* seatClient, double sx, double sy, uint32_t serial);
     // Recompute compositor cursor (mod-held resize/move affordance, or active grab).
     void refreshInteractiveCursor();
+    TileInput& tileInput() { return m_tileInput; }
     // Re-resolve what lies under a stationary cursor on `output` once its content has settled, so the client under it
     // sees the pointer where it is drawn.
     void refreshPointerContents(const Output* output);
@@ -574,6 +577,7 @@ namespace umbriel {
     );
 
     Server* m_server = nullptr;
+    TileInput m_tileInput;
     wlr_cursor* m_cursor = nullptr;
     wlr_xcursor_manager* m_xcursorManager = nullptr;
     wlr_xcursor_manager* m_activeXcursorManager = nullptr;
